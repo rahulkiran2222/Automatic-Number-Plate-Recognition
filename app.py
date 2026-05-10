@@ -1,8 +1,7 @@
-import streamlit as st
+import gradio as gr
 import cv2
 import numpy as np
 from PIL import Image
-import io
 import time
 import tempfile
 import os
@@ -10,267 +9,19 @@ from ultralytics import YOLO
 from paddleocr import PaddleOCR
 
 # ─────────────────────────────────────────────
-# PAGE CONFIG
+# MODEL LOADING
 # ─────────────────────────────────────────────
-st.set_page_config(
-    page_title="ANPR System",
-    page_icon="🔍",
-    layout="wide",
-    initial_sidebar_state="expanded",
-)
-
-# ─────────────────────────────────────────────
-# CUSTOM CSS
-# ─────────────────────────────────────────────
-st.markdown("""
-<style>
-@import url('https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Syne:wght@400;600;800&display=swap');
-
-/* Root variables */
-:root {
-    --bg: #0a0a0f;
-    --surface: #111118;
-    --surface2: #1a1a24;
-    --accent: #00e5ff;
-    --accent2: #ff6b35;
-    --text: #e8e8f0;
-    --muted: #6b6b80;
-    --border: #2a2a38;
-    --success: #00ff88;
-    --warning: #ffcc00;
-}
-
-/* Global */
-html, body, [data-testid="stAppViewContainer"] {
-    background-color: var(--bg) !important;
-    color: var(--text) !important;
-    font-family: 'Syne', sans-serif !important;
-}
-
-[data-testid="stHeader"] {
-    background: transparent !important;
-}
-
-/* Sidebar */
-[data-testid="stSidebar"] {
-    background: var(--surface) !important;
-    border-right: 1px solid var(--border) !important;
-}
-
-[data-testid="stSidebar"] * {
-    color: var(--text) !important;
-    font-family: 'Syne', sans-serif !important;
-}
-
-/* Headings */
-h1, h2, h3, h4 {
-    font-family: 'Syne', sans-serif !important;
-    font-weight: 800 !important;
-    letter-spacing: -0.03em;
-}
-
-/* Metric boxes */
-[data-testid="stMetric"] {
-    background: var(--surface2) !important;
-    border: 1px solid var(--border) !important;
-    border-radius: 12px !important;
-    padding: 16px !important;
-}
-
-[data-testid="stMetricValue"] {
-    color: var(--accent) !important;
-    font-family: 'Space Mono', monospace !important;
-    font-size: 1.6rem !important;
-}
-
-[data-testid="stMetricLabel"] {
-    color: var(--muted) !important;
-    font-size: 0.75rem !important;
-    text-transform: uppercase;
-    letter-spacing: 0.1em;
-}
-
-/* Buttons */
-.stButton > button {
-    background: var(--accent) !important;
-    color: #000 !important;
-    border: none !important;
-    border-radius: 8px !important;
-    font-family: 'Space Mono', monospace !important;
-    font-weight: 700 !important;
-    font-size: 0.85rem !important;
-    letter-spacing: 0.05em;
-    padding: 0.6rem 1.5rem !important;
-    transition: all 0.2s ease !important;
-}
-
-.stButton > button:hover {
-    background: #00b8d9 !important;
-    transform: translateY(-1px) !important;
-    box-shadow: 0 4px 20px rgba(0, 229, 255, 0.3) !important;
-}
-
-/* File uploader */
-[data-testid="stFileUploader"] {
-    background: var(--surface2) !important;
-    border: 2px dashed var(--border) !important;
-    border-radius: 12px !important;
-    padding: 12px !important;
-}
-
-[data-testid="stFileUploader"]:hover {
-    border-color: var(--accent) !important;
-}
-
-/* Tabs */
-[data-testid="stTabs"] button {
-    font-family: 'Space Mono', monospace !important;
-    font-size: 0.8rem !important;
-    letter-spacing: 0.05em;
-    color: var(--muted) !important;
-}
-
-[data-testid="stTabs"] button[aria-selected="true"] {
-    color: var(--accent) !important;
-    border-bottom-color: var(--accent) !important;
-}
-
-/* Plate result card */
-.plate-card {
-    background: var(--surface2);
-    border: 1px solid var(--border);
-    border-left: 4px solid var(--accent);
-    border-radius: 10px;
-    padding: 16px 20px;
-    margin: 8px 0;
-    font-family: 'Space Mono', monospace;
-}
-
-.plate-text {
-    font-size: 1.8rem;
-    font-weight: 700;
-    color: var(--accent);
-    letter-spacing: 0.15em;
-}
-
-.plate-meta {
-    font-size: 0.75rem;
-    color: var(--muted);
-    margin-top: 6px;
-    text-transform: uppercase;
-    letter-spacing: 0.08em;
-}
-
-/* Info box */
-.info-box {
-    background: rgba(0, 229, 255, 0.05);
-    border: 1px solid rgba(0, 229, 255, 0.2);
-    border-radius: 10px;
-    padding: 14px 18px;
-    font-size: 0.85rem;
-    color: var(--text);
-    margin: 12px 0;
-}
-
-/* Hero header */
-.hero-header {
-    padding: 2rem 0 1.5rem 0;
-    margin-bottom: 1rem;
-}
-
-.hero-title {
-    font-family: 'Syne', sans-serif;
-    font-size: 2.8rem;
-    font-weight: 800;
-    letter-spacing: -0.04em;
-    line-height: 1.1;
-    background: linear-gradient(135deg, #ffffff 0%, var(--accent) 100%);
-    -webkit-background-clip: text;
-    -webkit-text-fill-color: transparent;
-    background-clip: text;
-}
-
-.hero-sub {
-    color: var(--muted);
-    font-size: 1rem;
-    font-family: 'Space Mono', monospace;
-    margin-top: 8px;
-    letter-spacing: 0.02em;
-}
-
-.tag {
-    display: inline-block;
-    background: rgba(0, 229, 255, 0.1);
-    border: 1px solid rgba(0, 229, 255, 0.3);
-    color: var(--accent);
-    font-family: 'Space Mono', monospace;
-    font-size: 0.7rem;
-    padding: 3px 10px;
-    border-radius: 20px;
-    margin-right: 6px;
-    margin-top: 10px;
-    letter-spacing: 0.08em;
-}
-
-/* Slider */
-.stSlider [data-testid="stSlider"] {
-    color: var(--accent) !important;
-}
-
-/* Divider */
-hr {
-    border-color: var(--border) !important;
-    margin: 1.5rem 0 !important;
-}
-
-/* Spinner */
-.stSpinner > div {
-    border-top-color: var(--accent) !important;
-}
-
-/* Expander */
-[data-testid="stExpander"] {
-    background: var(--surface2) !important;
-    border: 1px solid var(--border) !important;
-    border-radius: 10px !important;
-}
-
-/* Image captions */
-[data-testid="caption"] {
-    color: var(--muted) !important;
-    font-family: 'Space Mono', monospace !important;
-    font-size: 0.75rem !important;
-}
-</style>
-""", unsafe_allow_html=True)
+print("Loading models...")
+model = YOLO("yolov8n.pt")   # swap with your fine-tuned weights if you have them
+ocr_engine = PaddleOCR(use_angle_cls=True, lang="en", show_log=False, use_gpu=False)
+print("Models ready.")
 
 
 # ─────────────────────────────────────────────
-# MODEL LOADING  (cached so it loads once)
+# CORE PIPELINE
 # ─────────────────────────────────────────────
-@st.cache_resource(show_spinner=False)
-def load_models():
-    """Load YOLOv8 (plate detector) and PaddleOCR."""
-    # YOLOv8n trained on license-plate dataset from Roboflow Universe
-    # Model auto-downloads on first run (~6 MB)
-    model = YOLO("yolov8n.pt")          # fallback; swap with fine-tuned weights below
-    # model = YOLO("license_plate_detector.pt")   # ← drop your fine-tuned weights here
-
-    ocr = PaddleOCR(
-        use_angle_cls=True,
-        lang="en",
-        show_log=False,
-        use_gpu=False,
-    )
-    return model, ocr
-
-
-# ─────────────────────────────────────────────
-# HELPER FUNCTIONS
-# ─────────────────────────────────────────────
-def detect_plates(image_np, model, conf_threshold=0.3):
-    """Run YOLO inference and return bounding boxes."""
-    results = model(image_np, conf=conf_threshold, verbose=False)
+def detect_plates(img_bgr, conf_threshold):
+    results = model(img_bgr, conf=conf_threshold, verbose=False)
     boxes = []
     for r in results:
         for box in r.boxes:
@@ -280,395 +31,343 @@ def detect_plates(image_np, model, conf_threshold=0.3):
     return boxes
 
 
-def ocr_crop(crop_np, ocr_engine):
-    """Run PaddleOCR on a cropped plate region."""
-    result = ocr_engine.ocr(crop_np, cls=True)
+def read_plate(crop_bgr):
+    result = ocr_engine.ocr(crop_bgr, cls=True)
     texts = []
     if result and result[0]:
         for line in result[0]:
             text, confidence = line[1]
-            texts.append((text.strip().upper(), round(confidence, 3)))
+            texts.append((text.strip().upper(), round(float(confidence), 3)))
     return texts
 
 
-def draw_boxes(image_np, detections, ocr_results):
-    """Draw bounding boxes + plate text on image."""
-    img = image_np.copy()
+def draw_annotations(img_bgr, detections, ocr_map):
+    img = img_bgr.copy()
     for i, (x1, y1, x2, y2, conf) in enumerate(detections):
-        # Box
         cv2.rectangle(img, (x1, y1), (x2, y2), (0, 229, 255), 2)
-        # Label background
-        label_texts = ocr_results.get(i, [])
+        label_texts = ocr_map.get(i, [])
         plate_str = " ".join([t for t, _ in label_texts]) if label_texts else "PLATE"
-        label = f"{plate_str}  [{conf:.0%}]"
-        (tw, th), _ = cv2.getTextSize(label, cv2.FONT_HERSHEY_SIMPLEX, 0.6, 2)
-        cv2.rectangle(img, (x1, y1 - th - 10), (x1 + tw + 8, y1), (0, 229, 255), -1)
+        label = f"{plate_str} [{conf:.0%}]"
+        (tw, th), _ = cv2.getTextSize(label, cv2.FONT_HERSHEY_SIMPLEX, 0.65, 2)
+        cv2.rectangle(img, (x1, y1 - th - 12), (x1 + tw + 8, y1), (0, 229, 255), -1)
         cv2.putText(img, label, (x1 + 4, y1 - 4),
-                    cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 0, 0), 2)
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.65, (0, 0, 0), 2)
     return img
 
 
-def process_image(pil_image, model, ocr_engine, conf_threshold):
-    """Full pipeline: PIL image → annotated image + results dict."""
-    img_np = np.array(pil_image.convert("RGB"))
+def full_pipeline(pil_image, conf_threshold):
+    img_np  = np.array(pil_image.convert("RGB"))
     img_bgr = cv2.cvtColor(img_np, cv2.COLOR_RGB2BGR)
 
-    detections = detect_plates(img_bgr, model, conf_threshold)
+    detections = detect_plates(img_bgr, conf_threshold)
 
-    ocr_results = {}
-    plate_data = []
+    ocr_map    = {}
+    plate_rows = []
     for i, (x1, y1, x2, y2, det_conf) in enumerate(detections):
         crop = img_bgr[y1:y2, x1:x2]
         if crop.size == 0:
             continue
-        texts = ocr_crop(crop, ocr_engine)
-        ocr_results[i] = texts
+        texts = read_plate(crop)
+        ocr_map[i] = texts
         plate_str = " | ".join([t for t, _ in texts]) if texts else "—"
-        ocr_conf = texts[0][1] if texts else 0.0
-        plate_data.append({
-            "plate": plate_str,
-            "det_conf": det_conf,
-            "ocr_conf": ocr_conf,
-            "bbox": (x1, y1, x2, y2),
-        })
+        ocr_conf  = f"{texts[0][1]:.1%}" if texts else "—"
+        plate_rows.append([i + 1, plate_str, f"{det_conf:.1%}", ocr_conf])
 
-    annotated_bgr = draw_boxes(img_bgr, detections, ocr_results)
+    annotated_bgr = draw_annotations(img_bgr, detections, ocr_map)
     annotated_rgb = cv2.cvtColor(annotated_bgr, cv2.COLOR_BGR2RGB)
-    return Image.fromarray(annotated_rgb), plate_data
+    annotated_pil = Image.fromarray(annotated_rgb)
+
+    summary = f"✅ {len(detections)} plate(s) detected." if detections else "⚠️ No plates found. Try lowering the confidence threshold."
+    return annotated_pil, plate_rows, summary
 
 
 # ─────────────────────────────────────────────
-# SIDEBAR
+# IMAGE TAB HANDLER
 # ─────────────────────────────────────────────
-with st.sidebar:
-    st.markdown("""
-    <div style='padding: 1rem 0 0.5rem 0;'>
-        <div style='font-family: Syne, sans-serif; font-size: 1.3rem; font-weight: 800;
-                    color: #00e5ff; letter-spacing: -0.02em;'>⚡ ANPR SYSTEM</div>
-        <div style='font-family: Space Mono, monospace; font-size: 0.7rem;
-                    color: #6b6b80; margin-top: 4px; letter-spacing: 0.08em;'>
-            AUTOMATIC NUMBER PLATE RECOGNITION
-        </div>
+def process_image(image, conf_threshold):
+    if image is None:
+        return None, [], "⚠️ Please upload an image."
+    t0 = time.time()
+    annotated, rows, summary = full_pipeline(image, conf_threshold)
+    elapsed = time.time() - t0
+    summary += f"  |  ⏱ {elapsed:.2f}s"
+    return annotated, rows, summary
+
+
+# ─────────────────────────────────────────────
+# VIDEO TAB HANDLER
+# ─────────────────────────────────────────────
+def process_video(video_path, conf_threshold, frame_skip):
+    if video_path is None:
+        return None, [], "⚠️ Please upload a video."
+
+    cap = cv2.VideoCapture(video_path)
+    fps    = cap.get(cv2.CAP_PROP_FPS) or 25
+    width  = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
+    height = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
+
+    out_path = tempfile.mktemp(suffix="_anpr.mp4")
+    fourcc   = cv2.VideoWriter_fourcc(*"mp4v")
+    writer   = cv2.VideoWriter(out_path, fourcc, fps, (width, height))
+
+    all_plates   = {}
+    frame_idx    = 0
+    last_ocr_map = {}
+    last_dets    = []
+
+    while True:
+        ret, frame = cap.read()
+        if not ret:
+            break
+
+        if frame_idx % int(frame_skip) == 0:
+            dets = detect_plates(frame, conf_threshold)
+            ocr_map = {}
+            for i, (x1, y1, x2, y2, _) in enumerate(dets):
+                crop = frame[y1:y2, x1:x2]
+                if crop.size == 0:
+                    continue
+                texts = read_plate(crop)
+                ocr_map[i] = texts
+                for txt, conf in texts:
+                    if txt not in all_plates or conf > all_plates[txt]:
+                        all_plates[txt] = conf
+            last_dets    = dets
+            last_ocr_map = ocr_map
+
+        annotated = draw_annotations(frame, last_dets, last_ocr_map)
+        writer.write(annotated)
+        frame_idx += 1
+
+    cap.release()
+    writer.release()
+
+    rows = [[i + 1, plate, f"{conf:.1%}"] for i, (plate, conf) in enumerate(all_plates.items())]
+    summary = f"✅ {len(all_plates)} unique plate(s) across {frame_idx} frames."
+    return out_path, rows, summary
+
+
+# ─────────────────────────────────────────────
+# CUSTOM CSS
+# ─────────────────────────────────────────────
+css = """
+@import url('https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Syne:wght@400;700;800&display=swap');
+
+body, .gradio-container {
+    background: #0a0a0f !important;
+    font-family: 'Syne', sans-serif !important;
+    color: #e8e8f0 !important;
+}
+
+.gradio-container {
+    max-width: 1100px !important;
+    margin: 0 auto !important;
+}
+
+#hero { padding: 2.5rem 0 1rem 0; }
+#hero h1 {
+    font-family: 'Syne', sans-serif;
+    font-size: 3rem;
+    font-weight: 800;
+    letter-spacing: -0.04em;
+    line-height: 1.1;
+    background: linear-gradient(135deg, #ffffff 0%, #00e5ff 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    margin: 0;
+}
+#hero p {
+    font-family: 'Space Mono', monospace;
+    color: #6b6b80;
+    font-size: 0.85rem;
+    margin-top: 8px;
+    letter-spacing: 0.06em;
+}
+.tag {
+    display: inline-block;
+    background: rgba(0,229,255,0.08);
+    border: 1px solid rgba(0,229,255,0.25);
+    color: #00e5ff;
+    font-family: 'Space Mono', monospace;
+    font-size: 0.68rem;
+    padding: 4px 12px;
+    border-radius: 20px;
+    letter-spacing: 0.08em;
+    margin-right: 6px;
+    margin-top: 10px;
+}
+
+.tab-nav button {
+    font-family: 'Space Mono', monospace !important;
+    font-size: 0.78rem !important;
+    color: #6b6b80 !important;
+    background: transparent !important;
+    border: none !important;
+    border-bottom: 2px solid transparent !important;
+    padding: 10px 18px !important;
+}
+.tab-nav button.selected {
+    color: #00e5ff !important;
+    border-bottom: 2px solid #00e5ff !important;
+}
+
+.block, .panel, .wrap {
+    background: #111118 !important;
+    border: 1px solid #2a2a38 !important;
+    border-radius: 12px !important;
+}
+
+button.primary {
+    background: #00e5ff !important;
+    color: #000 !important;
+    border: none !important;
+    font-family: 'Space Mono', monospace !important;
+    font-weight: 700 !important;
+    font-size: 0.82rem !important;
+    letter-spacing: 0.06em !important;
+    border-radius: 8px !important;
+    padding: 10px 28px !important;
+    transition: all 0.2s !important;
+}
+button.primary:hover {
+    background: #00b8d9 !important;
+    box-shadow: 0 4px 20px rgba(0,229,255,0.3) !important;
+    transform: translateY(-1px) !important;
+}
+
+label span {
+    font-family: 'Syne', sans-serif !important;
+    font-size: 0.8rem !important;
+    color: #6b6b80 !important;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+}
+
+table { font-family: 'Space Mono', monospace !important; font-size: 0.8rem !important; }
+th { color: #6b6b80 !important; text-transform: uppercase; letter-spacing: 0.08em; }
+td { color: #e8e8f0 !important; }
+
+footer { display: none !important; }
+"""
+
+# ─────────────────────────────────────────────
+# BUILD GRADIO UI
+# ─────────────────────────────────────────────
+with gr.Blocks(css=css, title="ANPR System") as demo:
+
+    gr.HTML("""
+    <div id="hero">
+        <h1>Number Plate<br>Recognition</h1>
+        <p>// detect · read · log</p>
+        <span class="tag">YOLOv8</span>
+        <span class="tag">PaddleOCR</span>
+        <span class="tag">Computer Vision</span>
+        <span class="tag">Gradio</span>
     </div>
-    """, unsafe_allow_html=True)
-
-    st.markdown("---")
-    st.markdown("#### ⚙️ Detection Settings")
-
-    conf_threshold = st.slider(
-        "Confidence Threshold",
-        min_value=0.1, max_value=0.95,
-        value=0.30, step=0.05,
-        help="Lower = more detections (more false positives). Higher = fewer but more certain."
-    )
-
-    st.markdown("---")
-    st.markdown("#### 🧠 Models")
-
-    st.markdown("""
-    <div class='info-box'>
-        <b>YOLOv8</b> — Plate detection<br>
-        <b>PaddleOCR</b> — Text recognition<br>
-    </div>
-    """, unsafe_allow_html=True)
-
-    st.markdown("---")
-    st.markdown("#### ℹ️ Tips")
-    st.markdown("""
-    - Use clear, well-lit images
-    - Works best with front-facing plates
-    - Supports JPG, PNG, WEBP
-    - For video: MP4, AVI, MOV
     """)
 
-    st.markdown("---")
-    st.caption("Built with YOLOv8 · PaddleOCR · Streamlit")
+    with gr.Tabs():
 
+        # ── IMAGE TAB ──────────────────────────────
+        with gr.Tab("📷  Image Detection"):
+            with gr.Row():
+                with gr.Column(scale=1):
+                    img_input   = gr.Image(type="pil", label="Upload Image")
+                    conf_slider = gr.Slider(0.10, 0.95, value=0.30, step=0.05,
+                                            label="Confidence Threshold")
+                    run_img_btn = gr.Button("▶  Detect Plates", variant="primary")
 
-# ─────────────────────────────────────────────
-# MAIN CONTENT
-# ─────────────────────────────────────────────
+                with gr.Column(scale=1):
+                    img_output  = gr.Image(type="pil", label="Annotated Result")
 
-# Hero header
-st.markdown("""
-<div class='hero-header'>
-    <div class='hero-title'>Number Plate<br>Recognition</div>
-    <div class='hero-sub'>// detect · read · log</div>
-    <div>
-        <span class='tag'>YOLOv8</span>
-        <span class='tag'>PaddleOCR</span>
-        <span class='tag'>Computer Vision</span>
+            status_img  = gr.Textbox(label="Status", interactive=False)
+            plate_table = gr.Dataframe(
+                headers=["#", "Plate Text", "Detection Conf.", "OCR Conf."],
+                label="Detected Plates",
+                interactive=False,
+            )
+
+            run_img_btn.click(
+                fn=process_image,
+                inputs=[img_input, conf_slider],
+                outputs=[img_output, plate_table, status_img],
+            )
+
+        # ── VIDEO TAB ──────────────────────────────
+        with gr.Tab("🎬  Video Detection"):
+            with gr.Row():
+                with gr.Column(scale=1):
+                    vid_input    = gr.Video(label="Upload Video")
+                    conf_slider2 = gr.Slider(0.10, 0.95, value=0.30, step=0.05,
+                                              label="Confidence Threshold")
+                    frame_skip   = gr.Slider(1, 30, value=5, step=1,
+                                              label="Process Every N Frames  (higher = faster)")
+                    run_vid_btn  = gr.Button("▶  Process Video", variant="primary")
+
+                with gr.Column(scale=1):
+                    vid_output = gr.Video(label="Annotated Video")
+
+            status_vid  = gr.Textbox(label="Status", interactive=False)
+            vid_table   = gr.Dataframe(
+                headers=["#", "Plate Text", "Best OCR Conf."],
+                label="Unique Plates Found",
+                interactive=False,
+            )
+
+            run_vid_btn.click(
+                fn=process_video,
+                inputs=[vid_input, conf_slider2, frame_skip],
+                outputs=[vid_output, vid_table, status_vid],
+            )
+
+        # ── HOW IT WORKS TAB ───────────────────────
+        with gr.Tab("📖  How It Works"):
+            gr.Markdown("""
+## Pipeline
+
+This ANPR system runs a **two-stage deep learning pipeline**:
+
+---
+
+### Stage 1 — Plate Detection (YOLOv8)
+YOLOv8 scans the full image in a single forward pass and outputs:
+- Bounding box coordinates for each detected plate
+- A confidence score per detection
+
+### Stage 2 — Text Recognition (PaddleOCR)
+Each detected plate region is cropped and passed to PaddleOCR which:
+1. Detects text regions inside the crop
+2. Classifies orientation (fixes rotated plates)
+3. Reads characters using a CRNN-based model
+
+### Video Processing
+For videos, every N-th frame is sampled (configurable). Each frame goes through
+the same pipeline. Results are deduplicated to surface unique plates.
+
+---
+
+### Models Used
+
+| Model | Role | Source |
+|-------|------|--------|
+| YOLOv8n | Licence plate detection | Ultralytics |
+| PaddleOCR | Text recognition | PaddlePaddle |
+
+---
+
+### Tip
+Swap `yolov8n.pt` with a fine-tuned licence-plate weights file
+(e.g. from Roboflow Universe) for significantly better plate-specific accuracy.
+            """)
+
+    gr.HTML("""
+    <div style="text-align:center; padding: 1.5rem 0 0.5rem 0;
+                font-family: 'Space Mono', monospace; font-size: 0.7rem; color: #3a3a50;">
+        Built with YOLOv8 · PaddleOCR · Gradio &nbsp;·&nbsp; Hosted on Hugging Face Spaces
     </div>
-</div>
-""", unsafe_allow_html=True)
-
-# Load models with spinner
-with st.spinner("Loading AI models..."):
-    try:
-        model, ocr_engine = load_models()
-        st.success("✅ Models loaded successfully", icon=None)
-    except Exception as e:
-        st.error(f"Failed to load models: {e}")
-        st.stop()
-
-st.markdown("---")
-
-# ─── TABS ───
-tab1, tab2, tab3 = st.tabs(["📷  IMAGE DETECTION", "🎬  VIDEO DETECTION", "📖  HOW IT WORKS"])
-
-# ══════════════════════════════
-# TAB 1 — IMAGE
-# ══════════════════════════════
-with tab1:
-    st.markdown("#### Upload an Image")
-
-    uploaded_file = st.file_uploader(
-        "Drop an image here or click to browse",
-        type=["jpg", "jpeg", "png", "webp"],
-        key="image_upload"
-    )
-
-    if uploaded_file:
-        pil_image = Image.open(uploaded_file)
-        w, h = pil_image.size
-
-        col1, col2 = st.columns(2, gap="large")
-
-        with col1:
-            st.markdown("**Original Image**")
-            st.image(pil_image, use_container_width=True, caption=f"{w}×{h} px")
-
-        with col2:
-            st.markdown("**Detection Result**")
-            with st.spinner("Running detection..."):
-                t0 = time.time()
-                annotated, plate_data = process_image(
-                    pil_image, model, ocr_engine, conf_threshold
-                )
-                elapsed = time.time() - t0
-
-            st.image(annotated, use_container_width=True,
-                     caption=f"Processed in {elapsed:.2f}s")
-
-        st.markdown("---")
-
-        # Metrics row
-        m1, m2, m3 = st.columns(3)
-        m1.metric("Plates Detected", len(plate_data))
-        m2.metric("Processing Time", f"{elapsed:.2f}s")
-        m3.metric("Conf. Threshold", f"{conf_threshold:.0%}")
-
-        st.markdown("---")
-
-        # Results cards
-        if plate_data:
-            st.markdown("#### 🔍 Detected Plates")
-            for i, pd_item in enumerate(plate_data):
-                st.markdown(f"""
-                <div class='plate-card'>
-                    <div class='plate-text'>{pd_item['plate']}</div>
-                    <div class='plate-meta'>
-                        Plate #{i+1} &nbsp;·&nbsp;
-                        Detection confidence: {pd_item['det_conf']:.1%} &nbsp;·&nbsp;
-                        OCR confidence: {pd_item['ocr_conf']:.1%}
-                    </div>
-                </div>
-                """, unsafe_allow_html=True)
-        else:
-            st.markdown("""
-            <div class='info-box'>
-                ⚠️ No number plates detected. Try lowering the confidence threshold
-                in the sidebar, or use a clearer image.
-            </div>
-            """, unsafe_allow_html=True)
-
-        # Download annotated image
-        buf = io.BytesIO()
-        annotated.save(buf, format="PNG")
-        st.download_button(
-            "⬇️ Download Annotated Image",
-            data=buf.getvalue(),
-            file_name="anpr_result.png",
-            mime="image/png"
-        )
-
-    else:
-        st.markdown("""
-        <div class='info-box' style='text-align:center; padding: 2rem;'>
-            📂 Upload an image above to get started
-        </div>
-        """, unsafe_allow_html=True)
-
-
-# ══════════════════════════════
-# TAB 2 — VIDEO
-# ══════════════════════════════
-with tab2:
-    st.markdown("#### Upload a Video")
-
-    video_file = st.file_uploader(
-        "Drop a video here or click to browse",
-        type=["mp4", "avi", "mov", "mkv"],
-        key="video_upload"
-    )
-
-    frame_skip = st.slider(
-        "Process every N frames",
-        min_value=1, max_value=30,
-        value=5, step=1,
-        help="Higher = faster but misses some frames"
-    )
-
-    if video_file:
-        # Save to temp file
-        tfile = tempfile.NamedTemporaryFile(delete=False, suffix=".mp4")
-        tfile.write(video_file.read())
-        tfile.flush()
-
-        cap = cv2.VideoCapture(tfile.name)
-        total_frames = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
-        fps = cap.get(cv2.CAP_PROP_FPS) or 25
-
-        st.markdown(f"""
-        <div class='info-box'>
-            🎬 Video loaded — <b>{total_frames}</b> frames at <b>{fps:.0f}</b> fps
-        </div>
-        """, unsafe_allow_html=True)
-
-        if st.button("▶  Run Detection on Video"):
-            progress_bar = st.progress(0, text="Processing frames...")
-            status_text = st.empty()
-
-            all_plates = []
-            preview_placeholder = st.empty()
-            frame_idx = 0
-            processed = 0
-
-            while True:
-                ret, frame = cap.read()
-                if not ret:
-                    break
-
-                if frame_idx % frame_skip == 0:
-                    rgb_frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
-                    pil_frame = Image.fromarray(rgb_frame)
-                    annotated_frame, frame_plates = process_image(
-                        pil_frame, model, ocr_engine, conf_threshold
-                    )
-
-                    for p in frame_plates:
-                        all_plates.append({**p, "frame": frame_idx})
-
-                    # Show preview every 10 processed frames
-                    if processed % 10 == 0:
-                        preview_placeholder.image(
-                            annotated_frame,
-                            caption=f"Frame {frame_idx}/{total_frames}",
-                            use_container_width=True
-                        )
-
-                    processed += 1
-
-                frame_idx += 1
-                progress = min(frame_idx / max(total_frames, 1), 1.0)
-                progress_bar.progress(progress, text=f"Processing frame {frame_idx}/{total_frames}")
-
-            cap.release()
-            os.unlink(tfile.name)
-
-            progress_bar.empty()
-            status_text.success(f"✅ Done! Processed {processed} frames.")
-
-            st.markdown("---")
-            vm1, vm2 = st.columns(2)
-            vm1.metric("Total Plates Found", len(all_plates))
-            vm2.metric("Frames Processed", processed)
-
-            # Unique plates
-            unique_plates = list({p["plate"] for p in all_plates if p["plate"] != "—"})
-            if unique_plates:
-                st.markdown("#### 🔍 Unique Plates Detected")
-                for plate_str in unique_plates:
-                    st.markdown(f"""
-                    <div class='plate-card'>
-                        <div class='plate-text'>{plate_str}</div>
-                        <div class='plate-meta'>Detected across video frames</div>
-                    </div>
-                    """, unsafe_allow_html=True)
-            else:
-                st.markdown("""
-                <div class='info-box'>
-                    ⚠️ No plates detected in the video. Try a lower confidence threshold.
-                </div>
-                """, unsafe_allow_html=True)
-    else:
-        st.markdown("""
-        <div class='info-box' style='text-align:center; padding: 2rem;'>
-            🎬 Upload a video above to get started
-        </div>
-        """, unsafe_allow_html=True)
-
-
-# ══════════════════════════════
-# TAB 3 — HOW IT WORKS
-# ══════════════════════════════
-with tab3:
-    st.markdown("#### How This System Works")
-
-    st.markdown("""
-    This ANPR system uses a **two-stage deep learning pipeline**:
-
-    ---
-
-    **Stage 1 — Plate Detection (YOLOv8)**
-
-    YOLOv8 (You Only Look Once, version 8) is a real-time object detection model.
-    It scans the entire image in one forward pass and predicts bounding boxes around
-    licence plates. The model outputs:
-    - Bounding box coordinates `(x1, y1, x2, y2)`
-    - Confidence score for each detection
-
-    ---
-
-    **Stage 2 — Text Recognition (PaddleOCR)**
-
-    Once a plate region is cropped from the image, PaddleOCR performs:
-    1. **Text detection** — finds text regions inside the crop
-    2. **Angle classification** — corrects skewed plates
-    3. **Text recognition** — reads the characters using a CRNN model
-
-    ---
-
-    **Video Processing**
-
-    For video, frames are sampled every N frames (configurable). Each sampled frame
-    goes through the same two-stage pipeline. Results are aggregated across all frames
-    to surface unique plates.
-
-    ---
-
-    **Tech Stack**
     """)
 
-    c1, c2, c3 = st.columns(3)
-    with c1:
-        st.markdown("""
-        <div class='plate-card'>
-            <div style='font-size:1.1rem; font-weight:700; color:#00e5ff;'>YOLOv8</div>
-            <div class='plate-meta'>Object Detection · Ultralytics</div>
-        </div>
-        """, unsafe_allow_html=True)
-    with c2:
-        st.markdown("""
-        <div class='plate-card'>
-            <div style='font-size:1.1rem; font-weight:700; color:#00e5ff;'>PaddleOCR</div>
-            <div class='plate-meta'>Text Recognition · PaddlePaddle</div>
-        </div>
-        """, unsafe_allow_html=True)
-    with c3:
-        st.markdown("""
-        <div class='plate-card'>
-            <div style='font-size:1.1rem; font-weight:700; color:#00e5ff;'>Streamlit</div>
-            <div class='plate-meta'>Web Interface · Streamlit Inc.</div>
-        </div>
-        """, unsafe_allow_html=True)
+
+if __name__ == "__main__":
+    demo.launch()
